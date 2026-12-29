@@ -1,0 +1,111 @@
+name: Release
+
+# Push a tag like v1.0.0 to build both architectures and publish a GitHub
+# Release with a drag-to-install disk image for each:
+#   Pigsty-1.0.0-apple-silicon.dmg, Pigsty-1.0.0-intel.dmg (+ .sha256)
+# If the release already exists (e.g. created on github.com), the images are
+# attached to it, older Pigsty-* files are removed, and download notes are
+# added to its description.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build and release, e.g. v1.0.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.label }})
+    runs-on: macos-26
+    strategy:
+      matrix:
+        include:
+          - arch: arm64
+            label: Apple silicon
+            slug: apple-silicon
+          - arch: x86_64
+            label: Intel
+            slug: intel
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Build
+        env:
+          ARCH: ${{ matrix.arch }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: VERSION="${TAG#v}" scripts/build-app.sh
+
+      - name: Verify
+        run: scripts/verify-app.sh build/${{ matrix.arch }}/Pigsty.app ${{ matrix.arch }}
+
+      - name: Disk image
+        run: |
+          DMG="Pigsty-${TAG#v}-${{ matrix.slug }}.dmg"
+          scripts/make-dmg.sh build/${{ matrix.arch }}/Pigsty.app "$DMG"
+          shasum -a 256 "$DMG" > "$DMG.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pigsty-${{ matrix.slug }}
+          path: Pigsty-*.dmg*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        run: |
+          ls -l dist
+          V="${TAG#v}"
+          cat > notes.md <<NOTES
+          ## Download
+
+          | Your Mac | Disk image |
+          |---|---|
+          | Apple silicon (M-series) | \`Pigsty-$V-apple-silicon.dmg\` |
+          | Intel | \`Pigsty-$V-intel.dmg\` |
+
+          Not sure which? Apple menu ▸ About This Mac: *Chip* means Apple silicon, *Processor* means Intel.
+          Requires macOS 15 or later.
+
+          **Install:** open the disk image and drag Pigsty to Applications. This build isn't notarized, so clear the download quarantine once:
+
+          \`\`\`
+          xattr -dr com.apple.quarantine /Applications/Pigsty.app
+          \`\`\`
+          NOTES
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Drop files from earlier runs (e.g. zips) that this run doesn't produce.
+            for old in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
+              case "$old" in Pigsty-*) [ -e "dist/$old" ] || gh release delete-asset "$TAG" "$old" --yes ;; esac
+            done
+            gh release upload "$TAG" dist/* --clobber
+            body="$(gh release view "$TAG" --json body --jq .body)"
+            if ! grep -q '^## Download$' <<<"$body"; then
+              printf '%s\n\n%s\n' "$(cat notes.md)" "$body" > full.md
+              gh release edit "$TAG" --notes-file full.md
+            fi
+          else
+            gh release create "$TAG" dist/* --title "Pigsty $TAG" --notes-file notes.md --generate-notes
+          fi

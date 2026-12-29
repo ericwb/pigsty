@@ -1,0 +1,75 @@
+import Darwin
+import Foundation
+import Testing
+@testable import PigCore
+
+@Suite struct ProcessTests {
+    func item(_ pid: pid_t, _ user: String, _ rss: UInt64, _ cpu: Double, _ name: String, path: String? = nil) -> ProcessItem {
+        ProcessItem(pid: pid, start: .init(sec: 1, usec: 0), uid: 501, user: user, resident: rss, cpu: cpu, name: name, path: path)
+    }
+    func sleeper() throws -> Process {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        p.arguments = ["60"]
+        try p.run()
+        return p
+    }
+
+    @Test func foldsHelpers() {
+        #expect(appName("Google Chrome Helper (Renderer)") == "Google Chrome")
+        #expect(appName("Google Chrome Helper") == "Google Chrome")
+        #expect(appName("Codex (Renderer)") == "Codex")
+        #expect(appName("node") == "node")
+    }
+    @Test func groupsByName() throws {
+        let groups = Pig.grouped([
+            item(1, "eric", 100, 1, "Google Chrome"),
+            item(2, "eric", 50, 2, "Google Chrome Helper (Renderer)"),
+            item(3, "root", 25, 0.5, "Google Chrome Helper (GPU)"),
+            item(4, "eric", 10, 0, "firefox"),
+        ])
+        let chrome = try #require(groups.first { $0.name == "Google Chrome" })
+        #expect(groups.count == 2)
+        #expect(chrome.resident == 175 && chrome.count == 3 && chrome.cpu == 3.5 && chrome.user == "Several")
+    }
+    @Test func groupsByBundle() {
+        let firefox = "/Applications/Firefox.app/Contents/MacOS"
+        let groups = Pig.grouped([
+            item(1, "eric", 10, 0, "firefox", path: "\(firefox)/firefox"),
+            item(2, "eric", 50, 0, "plugin-container", path: "\(firefox)/plugin-container.app/Contents/MacOS/plugin-container"),
+        ])
+        #expect(groups.map(\.name) == ["Firefox"])
+        #expect(groups[0].appPath == "/Applications/Firefox.app")
+    }
+    @Test func versionNames() {
+        #expect(isVersionLike("2.1.332"))
+        #expect(!isVersionLike("node") && !isVersionLike(""))
+    }
+    @Test func memoryIsSane() {
+        let m = MemoryInfo.current()
+        #expect(m.total > 0 && m.used > 0 && m.used <= m.total && m.swapUsed <= m.swapTotal)
+    }
+    @Test func samplesThisProcess() async throws {
+        let sampler = ProcessSampler()
+        _ = await sampler.sample()
+        let end = Date.now.addingTimeInterval(0.4)
+        while Date.now < end {}   // burn about one core
+        let me = try #require(await sampler.sample().processes.first { $0.pid == getpid() })
+        #expect(me.uid == getuid() && me.resident > 1_000_000)
+        #expect(me.cpu > 40, "expected roughly 100%, got \(me.cpu)")
+    }
+    @Test func signalsOnlyTheSameProcess() async throws {
+        let p = try sleeper()
+        defer { p.terminate() }
+        let found = try #require(await ProcessSampler().sample().processes.first { $0.pid == p.processIdentifier })
+        #expect(found.name == "sleep")
+        var reused = found
+        reused.start = .init(sec: 1, usec: 0)
+        #expect(send(SIGKILL, to: reused) == .gone)
+        #expect(p.isRunning)
+        #expect(send(SIGTERM, to: found) == .sent)
+        p.waitUntilExit()
+        #expect(p.terminationReason == .uncaughtSignal && p.terminationStatus == SIGTERM)
+        #expect(send(SIGTERM, to: found) == .gone)
+    }
+}

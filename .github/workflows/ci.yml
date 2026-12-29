@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.label }})
+    # Both architectures are built on an Apple silicon runner: the macOS SDK
+    # targets arm64 and x86_64, so the Intel app is a real x86_64 binary.
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            label: Apple silicon
+            slug: apple-silicon
+          - arch: x86_64
+            label: Intel
+            slug: intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Cache Swift build
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-${{ matrix.arch }}-${{ hashFiles('Package.swift') }}
+          restore-keys: spm-${{ matrix.arch }}-
+
+      - name: Test
+        # Runs natively on the runner; the x86_64 job cross-compiles the app.
+        if: matrix.arch == 'arm64'
+        run: swift test
+
+      - name: Build
+        env:
+          ARCH: ${{ matrix.arch }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: scripts/build-app.sh
+
+      - name: Verify
+        run: scripts/verify-app.sh build/${{ matrix.arch }}/Pigsty.app ${{ matrix.arch }}
+
+      - name: Package
+        run: scripts/make-dmg.sh build/${{ matrix.arch }}/Pigsty.app Pigsty-${{ matrix.slug }}.dmg
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pigsty-${{ matrix.slug }}
+          path: Pigsty-${{ matrix.slug }}.dmg
+          retention-days: 14
