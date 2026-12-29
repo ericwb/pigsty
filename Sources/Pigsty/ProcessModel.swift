@@ -3,9 +3,12 @@ import PigCore
 import SwiftUI
 
 @MainActor @Observable
-final class MemoryModel {
+final class ProcessModel {
+    enum Metric { case memory, cpu }
+
     struct Request {
         var pigs: [Pig]
+        var metric: Metric
         var force: Bool
         var members: [ProcessItem] { pigs.flatMap(\.members) }
         var title: String {
@@ -15,8 +18,11 @@ final class MemoryModel {
         var message: String {
             let n = members.count
             let what = n == 1 ? "1 process" : "\(n) processes"
-            let size = Format.memory(members.reduce(0) { $0 + $1.resident })
-            return "This frees up to \(size) from \(what)."
+            let use = switch metric {
+            case .memory: "This frees up to \(Format.memory(members.reduce(0) { $0 + $1.resident })) from \(what)."
+            case .cpu: "This stops \(what), now using \(Format.cpu(members.reduce(0) { $0 + $1.cpu })) of a core."
+            }
+            return use
                 + (force ? " Unsaved changes will be lost." : " Apps are asked to quit; anything else is sent SIGTERM.")
         }
     }
@@ -26,7 +32,16 @@ final class MemoryModel {
     private(set) var hasSampled = false
     var selection: Set<Pig.ID> = []
     var filter = "" { didSet { rebuild() } }
-    var sort = [KeyPathComparator(\Pig.resident, order: .reverse)] { didSet { rebuild() } }
+    /// What the current view ranks by. Each keeps its own sort order.
+    var metric = Metric.memory { didSet { rebuild() } }
+    private var sorts: [Metric: [KeyPathComparator<Pig>]] = [
+        .memory: [KeyPathComparator(\Pig.resident, order: .reverse)],
+        .cpu: [KeyPathComparator(\Pig.cpu, order: .reverse)],
+    ]
+    var sort: [KeyPathComparator<Pig>] {
+        get { sorts[metric] ?? [] }
+        set { sorts[metric] = newValue; rebuild() }
+    }
     var grouped = UserDefaults.standard.object(forKey: "grouped") as? Bool ?? true {
         didSet { UserDefaults.standard.set(grouped, forKey: "grouped"); selection = []; rebuild() }
     }
@@ -39,21 +54,24 @@ final class MemoryModel {
     var failure: String?
 
     private let sampler = ProcessSampler()
+    private var refreshedAt: ContinuousClock.Instant?
 
     /// Samples until the view goes away.
     func run() async {
-        if !hasSampled {
-            // CPU use needs two samples.
-            _ = await sampler.sample()
-            try? await Task.sleep(for: .milliseconds(300))
-        }
         while !Task.isCancelled {
-            if !paused { await refresh() }
+            if !paused || !hasSampled { await refresh() }
             try? await Task.sleep(for: .seconds(2))
         }
     }
 
     func refresh() async {
+        // CPU use needs two samples. After a break the last one is too old: it
+        // would give the average since then.
+        if refreshedAt.map({ ContinuousClock.now - $0 > .seconds(5) }) ?? true {
+            _ = await sampler.sample()
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        refreshedAt = .now
         snapshot = await sampler.sample()
         hasSampled = true
         rebuild()
@@ -70,13 +88,13 @@ final class MemoryModel {
             }
         }
         // Ties keep a steady order between updates.
-        pigs = rows.sorted(using: sort + [KeyPathComparator(\Pig.pid)])
+        pigs = rows.sorted(using: sort + [KeyPathComparator(\Pig.cpuTime, order: .reverse), KeyPathComparator(\Pig.pid)])
         selection.formIntersection(pigs.map(\.id))
     }
 
     func ask(_ ids: Set<Pig.ID>, force: Bool) {
         let chosen = pigs.filter { ids.contains($0.id) }
-        if !chosen.isEmpty { request = Request(pigs: chosen, force: force) }
+        if !chosen.isEmpty { request = Request(pigs: chosen, metric: metric, force: force) }
     }
 
     func perform(_ request: Request) {

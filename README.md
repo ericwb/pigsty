@@ -1,8 +1,9 @@
 # 🐷 Pigsty
 
-A native macOS app for [mempig](https://github.com/ericwb/mempig) and
-[diskpig](https://github.com/ericwb/diskpig): see which processes are hogging your memory
-and which files are hogging your disk. Requires macOS 15.
+A native macOS app for [cpupig](https://github.com/ericwb/cpupig),
+[mempig](https://github.com/ericwb/mempig) and [diskpig](https://github.com/ericwb/diskpig):
+see which processes are hogging your CPU and memory, and which files are hogging your disk.
+Requires macOS 15.
 
 ## Install
 
@@ -27,16 +28,22 @@ To open straight into a scan:
 
     open -n build/Pigsty.app --args -pen Disk -scanRoot /Applications -scanOnLaunch YES
 
-## Memory (⌘1)
+## CPU (⌘1) and Memory (⌘2)
 
-Updates every two seconds. Group helpers under their app, show only your processes, filter by
-name, and sort by any column. **Quit** asks apps to quit normally, so they can offer to save,
-and sends SIGTERM to anything else. **Force Quit** sends SIGKILL. Both ask first.
+Two views of the same live list, updated every two seconds. Group helpers under their app, show
+only your processes, filter by name, and sort by any column. **Quit** asks apps to quit normally,
+so they can offer to save, and sends SIGTERM to anything else. **Force Quit** sends SIGKILL. Both
+ask first.
 
-Pigs mark 2%, 5% and 10% of RAM. "Used" is Activity Monitor's formula: app + wired + compressed.
-macOS hides other users' processes from ordinary apps; `sudo mempig` shows them.
+- **CPU**: a process's CPU is a percentage of one core, so two busy cores show as 200%. Pigs mark
+  half a core, about one core and about two. The small bars show each core. Sort by CPU Time to
+  find pigs that are quiet right now.
+- **Memory**: pigs mark 2%, 5% and 10% of RAM. "Used" is Activity Monitor's formula: app + wired +
+  compressed.
 
-## Disk (⌘2)
+macOS hides other users' processes from ordinary apps; `sudo cpupig` and `sudo mempig` show them.
+
+## Disk (⌘3)
 
 Scans your home folder, the whole disk or any folder (⌘O), then ranks the biggest files, or
 folders up to three levels down. Double-click a file to show it in Finder, or a folder to scan it.

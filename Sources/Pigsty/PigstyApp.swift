@@ -1,21 +1,29 @@
 import SwiftUI
 
 enum Pen: String, CaseIterable {
-    case memory = "Memory", disk = "Disk"
-    var symbol: String { self == .memory ? "memorychip" : "internaldrive" }
+    case cpu = "CPU", memory = "Memory", disk = "Disk"
+    var symbol: String {
+        switch self {
+        case .cpu: "cpu"
+        case .memory: "memorychip"
+        case .disk: "internaldrive"
+        }
+    }
 }
 
 @main
 struct PigstyApp: App {
-    @State private var memory = MemoryModel()
+    @State private var processes = ProcessModel()
     @State private var disk = DiskModel()
-    @AppStorage("pen") private var pen = Pen.memory
+    @AppStorage("pen") private var pen = Pen.cpu
 
     var body: some Scene {
         Window("Pigsty", id: "main") {
             Group {
                 switch pen {
-                case .memory: MemoryView(model: memory)
+                // Separate branches, so each gets a table of its own.
+                case .cpu: ProcessView(model: processes, metric: .cpu)
+                case .memory: ProcessView(model: processes, metric: .memory)
                 case .disk: DiskView(model: disk)
                 }
             }
@@ -43,12 +51,13 @@ struct PigstyApp: App {
                 .keyboardShortcut("o")
             }
             CommandGroup(before: .sidebar) {
-                Button("Memory") { pen = .memory }.keyboardShortcut("1")
-                Button("Disk") { pen = .disk }.keyboardShortcut("2")
+                Button("CPU") { pen = .cpu }.keyboardShortcut("1")
+                Button("Memory") { pen = .memory }.keyboardShortcut("2")
+                Button("Disk") { pen = .disk }.keyboardShortcut("3")
                 Divider()
                 switch pen {
-                case .memory:
-                    Toggle("Pause Updates", isOn: $memory.paused).keyboardShortcut("p", modifiers: [.command, .shift])
+                case .cpu, .memory:
+                    Toggle("Pause Updates", isOn: $processes.paused).keyboardShortcut("p", modifiers: [.command, .shift])
                 case .disk:
                     Button(disk.isScanning ? "Stop Scan" : "Scan") { disk.toggleScan() }.keyboardShortcut("r")
                 }

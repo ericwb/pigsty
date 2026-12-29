@@ -16,7 +16,7 @@ import Testing
     @Test(arguments: [false, true]) func quitsOnlyWhatWasConfirmed(force: Bool) async throws {
         let victim = try sleeper(), bystander = try sleeper()
         defer { victim.terminate(); bystander.terminate() }
-        let model = MemoryModel()
+        let model = ProcessModel()
         model.grouped = false
         await model.refresh()
         model.ask(["\(victim.processIdentifier)"], force: force)
@@ -28,6 +28,18 @@ import Testing
         #expect(victim.terminationStatus == (force ? SIGKILL : SIGTERM))
         #expect(bystander.isRunning)
         #expect(model.failure == nil)
+    }
+
+    @Test func ranksByMetric() async {
+        let model = ProcessModel()
+        await model.refresh()
+        #expect(model.pigs.map(\.resident) == model.pigs.map(\.resident).sorted(by: >))
+        model.metric = .cpu
+        #expect(model.pigs.map(\.cpu) == model.pigs.map(\.cpu).sorted(by: >))
+        model.sort = [KeyPathComparator(\Pig.cpuTime, order: .reverse)]
+        #expect(model.pigs.map(\.cpuTime) == model.pigs.map(\.cpuTime).sorted(by: >))
+        model.metric = .memory   // keeps its own order
+        #expect(model.pigs.map(\.resident) == model.pigs.map(\.resident).sorted(by: >))
     }
 
     @Test func scansAndRanks() async throws {
@@ -53,12 +65,12 @@ import Testing
 
 @MainActor @Suite struct TableTests {
     /// See FixedRowHeights: automatic heights make AppKit warn on every update.
-    @Test func rowHeightsAreFixed() async throws {
-        let model = MemoryModel()
+    @Test(arguments: [ProcessModel.Metric.memory, .cpu]) func rowHeightsAreFixed(metric: ProcessModel.Metric) async throws {
+        let model = ProcessModel()
         await model.refresh()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: .titled, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: MemoryView(model: model))
+        window.contentView = NSHostingView(rootView: ProcessView(model: model, metric: metric))
         window.layoutIfNeeded()
         for _ in 0..<100 where window.contentView?.firstTable?.usesAutomaticRowHeights != false {
             try await Task.sleep(for: .milliseconds(20))

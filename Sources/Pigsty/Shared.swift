@@ -15,6 +15,8 @@ extension Heat {
 enum Format {
     /// Memory in binary units, like Activity Monitor.
     static func memory(_ bytes: UInt64) -> String { Int64(clamping: bytes).formatted(.byteCount(style: .memory)) }
+    /// Percent of one core, as in top.
+    static func cpu(_ percent: Double) -> String { "\(percent.formatted(.number.precision(.fractionLength(0))))%" }
     /// Files and disks in decimal units, like Finder.
     static func disk(_ bytes: UInt64) -> String { Int64(clamping: bytes).formatted(.byteCount(style: .file)) }
     static func percent(_ f: Double, digits: Int = 1) -> String { f.formatted(.percent.precision(.fractionLength(digits))) }

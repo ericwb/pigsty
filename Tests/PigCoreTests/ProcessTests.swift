@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct ProcessTests {
     func item(_ pid: pid_t, _ user: String, _ rss: UInt64, _ cpu: Double, _ name: String, path: String? = nil) -> ProcessItem {
-        ProcessItem(pid: pid, start: .init(sec: 1, usec: 0), uid: 501, user: user, resident: rss, cpu: cpu, name: name, path: path)
+        ProcessItem(pid: pid, start: .init(sec: 1, usec: 0), uid: 501, user: user, resident: rss, cpu: cpu, cpuTime: cpu * 2, name: name, path: path)
     }
     func sleeper() throws -> Process {
         let p = Process()
@@ -30,7 +30,7 @@ import Testing
         ])
         let chrome = try #require(groups.first { $0.name == "Google Chrome" })
         #expect(groups.count == 2)
-        #expect(chrome.resident == 175 && chrome.count == 3 && chrome.cpu == 3.5 && chrome.user == "Several")
+        #expect(chrome.resident == 175 && chrome.count == 3 && chrome.cpu == 3.5 && chrome.cpuTime == 7 && chrome.user == "Several")
     }
     @Test func groupsByBundle() {
         let firefox = "/Applications/Firefox.app/Contents/MacOS"
@@ -54,7 +54,11 @@ import Testing
         _ = await sampler.sample()
         let end = Date.now.addingTimeInterval(0.4)
         while Date.now < end {}   // burn about one core
-        let me = try #require(await sampler.sample().processes.first { $0.pid == getpid() })
+        let snapshot = await sampler.sample()
+        let me = try #require(snapshot.processes.first { $0.pid == getpid() })
+        #expect(me.cpuTime > 0.2)
+        #expect(snapshot.cpu.cores.count > 0 && snapshot.cpu.loadAverage.count == 3)
+        #expect(snapshot.cpu.total.busy > 0 && snapshot.cpu.total.busy <= 1.000001)
         #expect(me.uid == getuid() && me.resident > 1_000_000)
         #expect(me.cpu > 40, "expected roughly 100%, got \(me.cpu)")
     }

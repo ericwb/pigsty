@@ -15,6 +15,8 @@ public struct ProcessItem: Identifiable, Equatable, Sendable {
     public var resident: UInt64
     /// Percent of one core, so it can exceed 100.
     public var cpu: Double
+    /// Seconds of CPU time used since it started.
+    public var cpuTime: Double
     public var name: String
     public var path: String?
     public var id: pid_t { pid }
@@ -25,10 +27,17 @@ public struct ProcessItem: Identifiable, Equatable, Sendable {
 
 public struct ProcessSnapshot: Sendable {
     public var memory = MemoryInfo()
+    public var cpu = CPUInfo()
     public var processes: [ProcessItem] = []
     /// Processes macOS wouldn't let us read (other users').
     public var hidden = 0
     public init() {}
+
+    /// About how much CPU the hidden processes used, in percent of one core:
+    /// whatever kept the cores busy that the visible ones don't account for.
+    public var hiddenCPU: Double {
+        max(0, cpu.total.busy * Double(cpu.cores.count) * 100 - processes.reduce(0) { $0 + $1.cpu })
+    }
 }
 
 /// One row: a process, or an app with all its helpers.
@@ -38,6 +47,7 @@ public struct Pig: Identifiable, Equatable, Sendable {
     public var user: String
     public var resident: UInt64
     public var cpu: Double
+    public var cpuTime: Double
     /// Biggest first.
     public var members: [ProcessItem]
     public var appPath: String?
@@ -46,7 +56,7 @@ public struct Pig: Identifiable, Equatable, Sendable {
     public var pid: pid_t { members[0].pid }
 
     public static func single(_ p: ProcessItem) -> Pig {
-        Pig(id: "\(p.pid)", name: p.name, user: p.user, resident: p.resident, cpu: p.cpu, members: [p], appPath: p.appPath)
+        Pig(id: "\(p.pid)", name: p.name, user: p.user, resident: p.resident, cpu: p.cpu, cpuTime: p.cpuTime, members: [p], appPath: p.appPath)
     }
 
     /// Groups processes by the app bundle they run from, or else by name with
@@ -60,6 +70,7 @@ public struct Pig: Identifiable, Equatable, Sendable {
             let users = Set(members.map(\.user))
             return Pig(id: name, name: name, user: users.count == 1 ? members[0].user : "Several",
                        resident: members.reduce(0) { $0 + $1.resident }, cpu: members.reduce(0) { $0 + $1.cpu },
+                       cpuTime: members.reduce(0) { $0 + $1.cpuTime },
                        members: members, appPath: members.lazy.compactMap(\.appPath).first)
         }
     }
@@ -84,15 +95,23 @@ public actor ProcessSampler {
     private struct Known { var start: ProcessItem.Start; var name: String; var path: String?; var cpuTime: UInt64 }
     private var known: [pid_t: Known] = [:]
     private var users: [uid_t: String] = [:]
+    private var ticks: [CoreTicks] = []
     private var sampledAt: UInt64?
+    private var last = ProcessSnapshot()
 
     public init() {}
 
     public func sample() -> ProcessSnapshot {
-        var snapshot = ProcessSnapshot()
-        snapshot.memory = .current()
         // Task CPU times and this clock are both in mach ticks.
         let now = mach_absolute_time()
+        // CPU use over a tiny interval is mostly noise.
+        if let sampledAt, Double(now - sampledAt) * secondsPerMachTick < 0.2 { return last }
+        var snapshot = ProcessSnapshot()
+        snapshot.memory = .current()
+        let cores = CoreTicks.current()
+        snapshot.cpu.cores = cores.count == ticks.count
+            ? zip(cores, ticks).map { $0.load(since: $1) } : cores.map { _ in CoreLoad() }
+        snapshot.cpu.loadAverage = loadAverage()
         let elapsed = sampledAt.map { now - $0 }
         var next: [pid_t: Known] = [:]
 
@@ -115,15 +134,22 @@ public actor ProcessSampler {
                 entry.cpuTime = cpuTime
             } else {
                 entry = Known(start: start, name: displayName(pid, path: path, info: info.pbsd), path: path, cpuTime: cpuTime)
+                // A process that wasn't there last time did all its work since.
+                if let elapsed, elapsed > 0, known[pid]?.start != start {
+                    cpu = min(Double(cpuTime) / Double(elapsed), Double(max(cores.count, 1))) * 100
+                }
             }
             next[pid] = entry
             let uid = info.pbsd.pbi_uid
             snapshot.processes.append(ProcessItem(pid: pid, start: start, uid: uid, user: userName(uid),
                                                   resident: info.ptinfo.pti_resident_size, cpu: cpu,
+                                                  cpuTime: Double(cpuTime) * secondsPerMachTick,
                                                   name: entry.name, path: entry.path))
         }
         known = next
+        ticks = cores
         sampledAt = now
+        last = snapshot
         return snapshot
     }
 
