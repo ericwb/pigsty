@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 import PigCore
 import Testing
 @testable import Pigsty
@@ -47,5 +48,23 @@ import Testing
         model.start()
         model.stop()
         #expect(!model.isScanning && model.scan == nil)
+    }
+}
+
+@MainActor @Suite struct TableTests {
+    /// See FixedRowHeights: automatic heights make AppKit warn on every update.
+    @Test func rowHeightsAreFixed() async throws {
+        let model = MemoryModel()
+        await model.refresh()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: MemoryView(model: model))
+        window.layoutIfNeeded()
+        for _ in 0..<100 where window.contentView?.firstTable?.usesAutomaticRowHeights != false {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let table = try #require(window.contentView?.firstTable)
+        #expect(!table.usesAutomaticRowHeights)
+        #expect(table.numberOfRows > 0 && table.rowHeight >= 20)
     }
 }

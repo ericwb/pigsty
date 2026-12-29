@@ -136,6 +136,7 @@ struct DiskView: View {
             }
             .width(min: 200, ideal: 520)
         }
+        .fixedRowHeights()
         .contextMenu(forSelectionType: DiskHit.ID.self) { paths in
             if !paths.isEmpty {
                 let sorted = paths.sorted()

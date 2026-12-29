@@ -81,6 +81,7 @@ struct MemoryView: View {
             TableColumn("User", value: \.user) { Text($0.user).foregroundStyle(.secondary) }
                 .width(min: 60, ideal: 90)
         }
+        .fixedRowHeights()
         .contextMenu(forSelectionType: Pig.ID.self) { ids in
             if !ids.isEmpty {
                 let chosen = model.pigs.filter { ids.contains($0.id) }
