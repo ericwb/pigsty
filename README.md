@@ -6,8 +6,14 @@ and which files are hogging your disk. Requires macOS 15.
 
 ## Install
 
-Download the disk image for your Mac from [Releases](https://github.com/ericwb/pigsty/releases),
-open it, and drag Pigsty to Applications. Builds aren't notarized, so clear the download
+With [Homebrew](https://brew.sh):
+
+    brew install --cask ericwb/tap/pigsty
+
+Or download the disk image for your Mac from [Releases](https://github.com/ericwb/pigsty/releases),
+open it, and drag Pigsty to Applications.
+
+Either way, builds aren't notarized, so clear the download
 quarantine once:
 
     xattr -dr com.apple.quarantine /Applications/Pigsty.app
@@ -51,7 +57,7 @@ give Pigsty Full Disk Access in System Settings → Privacy & Security.
 CI tests and builds Apple silicon and Intel disk images on every push to `main` and every pull
 request. To publish them as a GitHub Release, push a tag:
 
-    git tag v0.1.0 && git push origin v0.1.0
+    git tag -m "Pigsty 0.2.0" v0.2.0 && git push origin v0.2.0
 
 ## Layout
 
