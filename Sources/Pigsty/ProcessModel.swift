@@ -106,7 +106,9 @@ final class ProcessModel {
                 // A real app gets a proper Quit, so it can offer to save, and
                 // takes its own helpers with it.
                 let apps = victims.filter { item in
-                    guard case .some(let app) = NSRunningApplication(processIdentifier: item.pid),
+                    // The list can be old, and by now the PID may be another app's.
+                    guard isStillRunning(item),
+                          case .some(let app) = NSRunningApplication(processIdentifier: item.pid),
                           app.activationPolicy != .prohibited else { return false }
                     return app.terminate()
                 }

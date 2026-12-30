@@ -45,6 +45,24 @@ import Testing
         #expect(isVersionLike("2.1.332"))
         #expect(!isVersionLike("node") && !isVersionLike(""))
     }
+    @Test func knowsWhenAPidIsSomeoneElse() async throws {
+        let snapshot = await ProcessSampler().sample()
+        let me = try #require(snapshot.processes.first { $0.pid == getpid() })
+        #expect(isStillRunning(me))
+        // The same PID, but a process that started at another time.
+        var earlier = me
+        earlier.start.sec -= 1
+        #expect(!isStillRunning(earlier))
+        #expect(send(0, to: earlier) == .gone)
+
+        let p = try sleeper()
+        let running = await ProcessSampler().sample().processes
+        let child = try #require(running.first { $0.pid == p.processIdentifier })
+        #expect(isStillRunning(child))
+        p.terminate()
+        p.waitUntilExit()
+        #expect(!isStillRunning(child))
+    }
     @Test func memoryIsSane() {
         let m = MemoryInfo.current()
         #expect(m.total > 0 && m.used > 0 && m.used <= m.total && m.swapUsed <= m.swapTotal)
