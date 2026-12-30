@@ -4,17 +4,18 @@
 # shortcut on the right, in a fixed window without toolbar or sidebar.
 #   scripts/make-dmg.sh build/arm64/Pigsty.app Pigsty-1.0.0-apple-silicon.dmg
 # The layout is written by dmgbuild (no Finder scripting, so it works headless in
-# CI), installed on first use into build/.dmgbuild-venv.
+# CI), installed on first use into build/.dmgbuild-venv from the exact, hashed
+# files listed in scripts/dmg-requirements.txt.
 set -euo pipefail
 APP="$1"; DMG="$2"
 VOLNAME="${VOLNAME:-Pigsty}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VENV="$ROOT/build/.dmgbuild-venv"
-DMGBUILD_VERSION=2.0.0
 
 if [ ! -x "$VENV/bin/dmgbuild" ] || ! "$VENV/bin/dmgbuild" --help >/dev/null 2>&1; then
   python3 -m venv "$VENV"
-  "$VENV/bin/pip" install --quiet --disable-pip-version-check "dmgbuild==$DMGBUILD_VERSION"
+  "$VENV/bin/pip" install --quiet --disable-pip-version-check --require-hashes \
+    -r "$ROOT/scripts/dmg-requirements.txt"
 fi
 
 rm -f "$DMG"
