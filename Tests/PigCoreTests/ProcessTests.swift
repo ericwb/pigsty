@@ -41,6 +41,24 @@ import Testing
         #expect(groups.map(\.name) == ["Firefox"])
         #expect(groups[0].appPath == "/Applications/Firefox.app")
     }
+    @Test func onlyRealBundlesAreApps() {
+        #expect(outermostApp("/Applications/Safari.app/Contents/MacOS/Safari") == "/Applications/Safari.app")
+        // An iPhone app on a Mac.
+        #expect(outermostApp("/Applications/Notes+.app/Wrapper/Notes.app/Notes") == "/Applications/Notes+.app")
+        // A folder that only looks like one, and a real app inside it.
+        #expect(outermostApp("/Users/pig/code/todo.app/node_modules/.bin/esbuild") == nil)
+        #expect(outermostApp("/Users/pig/code/todo.app/target/debug/server") == nil)
+        #expect(outermostApp("/Users/pig/code/todo.app/build/Todo.app/Contents/MacOS/Todo")
+            == "/Users/pig/code/todo.app/build/Todo.app")
+        #expect(outermostApp("/usr/bin/top") == nil && outermostApp("/Users/pig/x.app") == nil)
+
+        let stray = Pig.grouped([
+            item(1, "pig", 10, 0, "esbuild", path: "/Users/pig/code/todo.app/node_modules/.bin/esbuild"),
+            item(2, "pig", 20, 0, "server", path: "/Users/pig/code/todo.app/target/debug/server"),
+        ])
+        #expect(Set(stray.map(\.name)) == ["esbuild", "server"])
+        #expect(stray.allSatisfy { $0.appPath == nil })
+    }
     @Test func versionNames() {
         #expect(isVersionLike("2.1.332"))
         #expect(!isVersionLike("node") && !isVersionLike(""))

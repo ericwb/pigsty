@@ -84,9 +84,19 @@ public func appName(_ name: String) -> String {
     return n.trimmingCharacters(in: .whitespaces)
 }
 
+/// The outermost folder in the path that is laid out as an app: a name ending
+/// in .app isn't enough, as ~/code/todo.app can be any folder. Mac apps keep
+/// everything in Contents, and iPhone apps on a Mac are wrapped in Wrapper.
 func outermostApp(_ path: String) -> String? {
-    guard let r = path.range(of: ".app/") else { return nil }
-    return String(path[..<r.lowerBound]) + ".app"
+    var from = path.startIndex
+    while let r = path.range(of: ".app/", range: from..<path.endIndex) {
+        let inside = path[r.upperBound...]
+        if inside.hasPrefix("Contents/") || inside.hasPrefix("Wrapper/") {
+            return String(path[..<r.lowerBound]) + ".app"
+        }
+        from = r.upperBound
+    }
+    return nil
 }
 
 /// Reads every process. CPU use is the change since the previous sample, so
