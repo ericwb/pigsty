@@ -165,9 +165,16 @@ public actor ProcessSampler {
 
 public enum SignalResult: Equatable, Sendable { case sent, gone, denied, failed(Int32) }
 
+/// Whether this is still the process we sampled: false once it has exited,
+/// even if its PID now belongs to a different one.
+public func isStillRunning(_ process: ProcessItem) -> Bool {
+    guard process.pid > 0, let now = taskInfo(process.pid) else { return false }
+    return now.start == process.start
+}
+
 /// Signals a process, unless its PID now belongs to a different one.
 public func send(_ signal: Int32, to process: ProcessItem) -> SignalResult {
-    guard process.pid > 0, let now = taskInfo(process.pid), now.start == process.start else { return .gone }
+    guard isStillRunning(process) else { return .gone }
     if kill(process.pid, signal) == 0 { return .sent }
     switch errno {
     case ESRCH: return .gone
