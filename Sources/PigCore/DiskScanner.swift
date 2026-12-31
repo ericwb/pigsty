@@ -94,6 +94,8 @@ public final class DiskScanner: Sendable {
     nonisolated(unsafe) private var queue = Queue()   // guarded by `wake`
     private let seenFolders = Mutex<Set<FileID>>([])
     private let seenLinks = Mutex<Set<FileID>>([])
+    /// With a filter: hard-linked files already reported under a matching name.
+    private let matchedLinks = Mutex<Set<FileID>>([])
     private let fileCount = Atomic<Int>(0)
     private let byteCount = Atomic<UInt64>(0)
     private let cancelled = Atomic<Bool>(false)
@@ -232,12 +234,22 @@ public final class DiskScanner: Sendable {
                 }
                 continue
             }
-            if meta.st_nlink > 1, !seenLinks.withLock({ $0.insert(id).inserted }) { continue }
+            // A hard-linked file counts once, under whichever name comes first.
+            let linked = meta.st_nlink > 1
+            let first = !linked || seenLinks.withLock { $0.insert(id).inserted }
             let size = options.apparentSize ? UInt64(max(0, meta.st_size)) : UInt64(max(0, meta.st_blocks)) * 512
-            files += 1
-            bytes += size
-            if !options.filter.isEmpty,
-               String(cString: name).range(of: options.filter, options: .caseInsensitive) == nil { continue }
+            if first {
+                files += 1
+                bytes += size
+            }
+            if options.filter.isEmpty {
+                if !first { continue }
+            } else {
+                if String(cString: name).range(of: options.filter, options: .caseInsensitive) == nil { continue }
+                // That first name may not be one that matches, so with a filter
+                // it is reported under the first name that does.
+                if linked, !matchedLinks.withLock({ $0.insert(id).inserted }) { continue }
+            }
             matchedFiles += 1
             matchedBytes += size
             tally.add(DiskHit(path: prefix + String(cString: name), size: size, files: 1,

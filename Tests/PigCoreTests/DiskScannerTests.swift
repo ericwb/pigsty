@@ -71,6 +71,20 @@ private final class Scratch {
         #expect(r.files == 2)   // the file and the symlink itself
         #expect(r.topFiles[0].size == 500 && r.topFiles.filter { $0.size == 500 }.count == 1)
     }
+    @Test(arguments: [".txt", ".log"]) func filterFindsLinksByAnyName(filter: String) throws {
+        let s = Scratch()
+        // Whichever name the folder lists first, each file has one that matches
+        // and one that doesn't.
+        for i in 0..<20 {
+            let log = s.file("f\(i).log", 1000 + i)
+            try FileManager.default.linkItem(atPath: log, toPath: s.path + "/g\(i).txt")
+            try FileManager.default.linkItem(atPath: log, toPath: s.path + "/h\(i).txt")
+        }
+        let r = try s.scan { $0.filter = filter }
+        #expect(r.files == 20 && r.bytes == 20_190)
+        #expect(r.topFiles.count == 20 && r.topFiles.allSatisfy { $0.path.hasSuffix(filter) })
+        #expect(r.folders.map(\.files) == [20] && r.folders.map(\.size) == [20_190])
+    }
     @Test func sparseFilesShowRealUse() throws {
         let s = Scratch()
         let p = s.file("sparse", 1)
