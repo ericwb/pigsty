@@ -15,6 +15,7 @@
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>NSContactsUsageDescription</key><string>Pigsty shows names instead of phone numbers beside Messages attachments.</string>
 	<key>NSDesktopFolderUsageDescription</key><string>Pigsty measures the files here to find the biggest ones. It never changes them.</string>
 	<key>NSDocumentsFolderUsageDescription</key><string>Pigsty measures the files here to find the biggest ones. It never changes them.</string>
 	<key>NSDownloadsFolderUsageDescription</key><string>Pigsty measures the files here to find the biggest ones. It never changes them.</string>
