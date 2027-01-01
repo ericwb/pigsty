@@ -53,6 +53,17 @@ Pigs mark 0.5%, 2% and 5% of the disk. Sizes are the space files really take up,
 once, symlinks aren't followed, and iCloud files aren't downloaded. To include protected folders,
 give Pigsty Full Disk Access in System Settings → Privacy & Security.
 
+### Messages
+
+Choose **Messages** beside Files and Folders to list the attachments from every conversation in one
+place, biggest first, or total them by conversation. Filter by person, file name, kind and age.
+Press Space to preview, or export copies. Double-click, or choose **Open in Messages**, to go to the
+message, where you can delete it. The list updates as you delete, but deleted messages keep taking
+up space until they leave Recently Deleted.
+
+Pigsty only reads the Messages database and never deletes attachments. It needs Full Disk Access,
+and asks for Contacts so it can show names instead of phone numbers. Nothing leaves your Mac.
+
 ## Differences from the CLIs
 
 - Apps are grouped by bundle, so Firefox's `plugin-container` processes count as Firefox.

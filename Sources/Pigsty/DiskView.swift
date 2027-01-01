@@ -3,11 +3,12 @@ import SwiftUI
 
 struct DiskView: View {
     @Bindable var model: DiskModel
+    @Binding var showsMessages: Bool
     @State private var hasFullDiskAccess = true
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            DiskHeader(model: model)
             Divider()
             options
             Divider()
@@ -37,23 +38,9 @@ struct DiskView: View {
         } message: { Text($0) }
     }
 
-    @ViewBuilder private var header: some View {
-        if let volume = model.volume {
-            let used = fraction(volume.used, of: volume.total)
-            CapacityHeader(
-                title: "disk used", used: Format.disk(volume.used), total: Format.disk(volume.total),
-                fraction: used, heat: .disk(used),
-                details: [("Free", Format.disk(volume.available))]
-                    + (model.scan.map { [("Scanned", "\($0.files.formatted()) files, \(Format.disk($0.bytes))")] } ?? []))
-        }
-    }
-
     private var options: some View {
         HStack(spacing: 14) {
-            Picker("Rank", selection: $model.ranking) {
-                ForEach(DiskModel.Ranking.allCases, id: \.self) { Text($0.rawValue) }
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            DiskSectionPicker(model: model, showsMessages: $showsMessages)
             if model.ranking == .folders {
                 Picker("Levels", selection: $model.depth) {
                     ForEach(1...3, id: \.self) { Text("\($0)") }
@@ -184,6 +171,41 @@ struct DiskView: View {
             }
         }
         .footerStyle()
+    }
+}
+
+/// How full the disk is, and what the last scan covered.
+struct DiskHeader: View {
+    let model: DiskModel
+
+    var body: some View {
+        if let volume = model.volume {
+            let used = fraction(volume.used, of: volume.total)
+            CapacityHeader(
+                title: "disk used", used: Format.disk(volume.used), total: Format.disk(volume.total),
+                fraction: used, heat: .disk(used),
+                details: [("Free", Format.disk(volume.available))]
+                    + (model.scan.map { [("Scanned", "\($0.files.formatted()) files, \(Format.disk($0.bytes))")] } ?? []))
+        }
+    }
+}
+
+/// Files, Folders or Messages.
+struct DiskSectionPicker: View {
+    let model: DiskModel
+    @Binding var showsMessages: Bool
+
+    var body: some View {
+        // Nil stands for Messages.
+        let section = Binding<DiskModel.Ranking?> { showsMessages ? nil : model.ranking } set: { new in
+            if let new { model.ranking = new }
+            showsMessages = new == nil
+        }
+        Picker("Show", selection: section) {
+            ForEach(DiskModel.Ranking.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+            Text("Messages").tag(DiskModel.Ranking?.none)
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
     }
 }
 

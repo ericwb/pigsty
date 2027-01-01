@@ -15,7 +15,9 @@ enum Pen: String, CaseIterable {
 struct PigstyApp: App {
     @State private var processes = ProcessModel()
     @State private var disk = DiskModel()
+    @State private var messages = MessagesModel()
     @AppStorage("pen") private var pen = Pen.cpu
+    @AppStorage("diskShowsMessages") private var showsMessages = false
 
     var body: some Scene {
         Window("Pigsty", id: "main") {
@@ -24,10 +26,15 @@ struct PigstyApp: App {
                 // Separate branches, so each gets a table of its own.
                 case .cpu: ProcessView(model: processes, metric: .cpu)
                 case .memory: ProcessView(model: processes, metric: .memory)
-                case .disk: DiskView(model: disk)
+                case .disk:
+                    if showsMessages {
+                        MessagesView(model: messages, disk: disk, showsMessages: $showsMessages)
+                    } else {
+                        DiskView(model: disk, showsMessages: $showsMessages)
+                    }
                 }
             }
-            .frame(minWidth: 760, minHeight: 460)
+            .frame(minWidth: 840, minHeight: 460)
             .background(WindowFrameSaver(name: "mainWindowFrame"))
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -46,6 +53,7 @@ struct PigstyApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Scan Folder…") {
                     pen = .disk
+                    showsMessages = false
                     disk.chooseFolder()
                 }
                 .keyboardShortcut("o")
@@ -59,7 +67,11 @@ struct PigstyApp: App {
                 case .cpu, .memory:
                     Toggle("Pause Updates", isOn: $processes.paused).keyboardShortcut("p", modifiers: [.command, .shift])
                 case .disk:
-                    Button(disk.isScanning ? "Stop Scan" : "Scan") { disk.toggleScan() }.keyboardShortcut("r")
+                    if showsMessages {
+                        Button("Reload") { Task { await messages.load() } }.keyboardShortcut("r")
+                    } else {
+                        Button(disk.isScanning ? "Stop Scan" : "Scan") { disk.toggleScan() }.keyboardShortcut("r")
+                    }
                 }
                 Divider()
             }

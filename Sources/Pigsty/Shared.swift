@@ -1,6 +1,7 @@
 import AppKit
 import PigCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension Heat {
     var color: Color {
@@ -24,6 +25,8 @@ enum Format {
 
 /// The headline: how full the memory or disk is.
 struct CapacityHeader: View {
+    /// Shown big; the percentage if nil.
+    var headline: String?
     let title: String
     let used: String
     let total: String
@@ -34,7 +37,7 @@ struct CapacityHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(Format.percent(fraction, digits: 0))
+                Text(headline ?? Format.percent(fraction, digits: 0))
                     .font(.system(size: 32, weight: .semibold, design: .rounded))
                     .foregroundStyle(heat.color)
                     .contentTransition(.numericText())
@@ -98,6 +101,14 @@ struct PigLabel: View {
 /// Icons by path. The list redraws every couple of seconds, so look each up once.
 @MainActor enum Icons {
     private static let cache = NSCache<NSString, NSImage>()
+
+    static func type(_ ext: String) -> NSImage {
+        let key = "type:\(ext.lowercased())" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        let icon = NSWorkspace.shared.icon(for: UTType(filenameExtension: ext) ?? .data)
+        cache.setObject(icon, forKey: key)
+        return icon
+    }
 
     static func file(_ path: String?) -> NSImage {
         let key = (path ?? "/bin/ls") as NSString   // the generic executable icon
