@@ -42,6 +42,6 @@ cp build/AppIcon.icns "$app/Contents/Resources/"
 # Not sandboxed: a sandboxed app can't read other processes or scan the disk.
 # With a real certificate, Full Disk Access survives rebuilds.
 identity="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk '/[0-9]+\)/ {print $2; exit}')}"
-codesign --force --options runtime --sign "${identity:--}" "$app"
+codesign --force --options runtime --entitlements Support/Pigsty.entitlements --sign "${identity:--}" "$app"
 codesign --verify --deep --strict "$app"
 echo "Built $PWD/$app ($arch)"
